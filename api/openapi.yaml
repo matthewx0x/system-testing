@@ -1,0 +1,233 @@
+openapi: 3.0.3
+info:
+  title: System Demo API
+  description: |
+    Minimal API for SPA + Gateway + user microservice + MongoDB + login demo.
+    Browser talks only to the Gateway (port 8080).
+
+    Internal user-svc endpoints are documented separately in
+    `api/user-svc-internal.yaml`.
+  version: 0.1.0
+  license:
+    name: Proprietary
+    url: https://example.com/private
+
+servers:
+  - url: http://localhost:8080
+    description: Local gateway
+
+tags:
+  - name: Health
+    description: Gateway health endpoints
+  - name: Account
+    description: Login, session, and profile
+
+security: []
+
+paths:
+  /health:
+    get:
+      tags: [Health]
+      summary: Health check
+      operationId: health
+      responses:
+        '200':
+          description: Gateway is running
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthReply'
+
+  /api/v1/account/login:
+    post:
+      tags: [Account]
+      summary: User login
+      operationId: login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Login successful
+          headers:
+            Set-Cookie:
+              description: |
+                HttpOnly session cookie containing a signed JWT.
+                Example: `session=<jwt>; Path=/; HttpOnly; SameSite=Lax; Max-Age=28800`
+              schema:
+                type: string
+                example: session=eyJhbGciOiJIUzI1NiIs...; Path=/; HttpOnly; SameSite=Lax; Max-Age=28800
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginReply'
+        '400':
+          description: Malformed request body (missing or invalid email/password)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorReply'
+              example:
+                message: Invalid request body
+                code: 400
+        '401':
+          description: Invalid email or password
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorReply'
+              example:
+                message: Invalid email or password
+                code: 401
+
+  /api/v1/account/myself:
+    get:
+      tags: [Account]
+      summary: Get current logged-in user
+      operationId: myself
+      security:
+        - SessionCookie: []
+      responses:
+        '200':
+          description: Current user profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyselfReply'
+        '401':
+          description: Missing or invalid session
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorReply'
+              example:
+                message: Login unauthenticated
+                code: 401
+
+  /api/v1/account/logout:
+    post:
+      tags: [Account]
+      summary: User logout
+      operationId: logout
+      security:
+        - SessionCookie: []
+      responses:
+        '200':
+          description: Logged out; session cookie cleared
+          headers:
+            Set-Cookie:
+              description: |
+                Clears the session cookie.
+                Example: `session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`
+              schema:
+                type: string
+                example: session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LogoutReply'
+        '401':
+          description: Missing or invalid session
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorReply'
+              example:
+                message: Login unauthenticated
+                code: 401
+
+components:
+  securitySchemes:
+    SessionCookie:
+      type: apiKey
+      in: cookie
+      name: session
+      description: |
+        JWT session token set by login. Attributes: HttpOnly, Path=/,
+        SameSite=Lax, Max-Age matches session lifetime (default 8 hours).
+
+  schemas:
+    HealthReply:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          example: ok
+
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+          example: admin@demo.com
+        password:
+          type: string
+          format: password
+          example: demo123
+
+    User:
+      type: object
+      required: [id, email, role]
+      properties:
+        id:
+          type: string
+          example: 507f1f77bcf86cd799439011
+        email:
+          type: string
+          format: email
+          example: admin@demo.com
+        name:
+          type: string
+          example: Demo Admin
+        role:
+          type: string
+          enum: [admin, operator]
+          example: admin
+
+    LoginReply:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          required: [user, sessionTimeoutMs]
+          properties:
+            user:
+              $ref: '#/components/schemas/User'
+            sessionTimeoutMs:
+              type: integer
+              format: int64
+              description: Session lifetime in milliseconds (e.g. 28800000 = 8 hours)
+              example: 28800000
+
+    MyselfReply:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: '#/components/schemas/User'
+
+    LogoutReply:
+      type: object
+      properties:
+        data:
+          type: object
+          nullable: true
+          example: null
+
+    ErrorReply:
+      type: object
+      required: [message, code]
+      properties:
+        message:
+          type: string
+          example: Login unauthenticated
+        code:
+          type: integer
+          example: 401

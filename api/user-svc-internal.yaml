@@ -1,0 +1,157 @@
+openapi: 3.0.3
+info:
+  title: System Demo — user-svc Internal API
+  description: |
+    Internal HTTP API for the user microservice. Not exposed to the browser;
+    only the gateway (or other backend services) call these endpoints on the
+    Docker network (port 9001).
+  version: 0.1.0
+  license:
+    name: Proprietary
+    url: https://example.com/private
+
+servers:
+  - url: http://user-svc:9001
+    description: Docker Compose network
+  - url: http://localhost:9001
+    description: Local (direct curl for development)
+
+tags:
+  - name: Health
+    description: Service health endpoints
+  - name: Internal
+    description: Gateway-only internal endpoints (not exposed to browser)
+
+security: []
+
+paths:
+  /health:
+    get:
+      tags: [Health]
+      summary: Service health check
+      operationId: health
+      responses:
+        '200':
+          description: Service is running
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthReply'
+
+  /internal/login:
+    post:
+      tags: [Internal]
+      summary: Validate email and password
+      description: Returns the user profile on success. Never returns password hashes.
+      operationId: internalLogin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Credentials valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserReply'
+        '400':
+          description: Malformed request body
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorReply'
+        '401':
+          description: Invalid email or password
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorReply'
+
+  /internal/users/{id}:
+    get:
+      tags: [Internal]
+      summary: Get user by id
+      operationId: getUserByID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+          example: 507f1f77bcf86cd799439011
+      responses:
+        '200':
+          description: User found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserReply'
+        '404':
+          description: User not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorReply'
+
+components:
+  schemas:
+    HealthReply:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          example: ok
+
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+          example: admin@demo.com
+        password:
+          type: string
+          format: password
+          example: demo123
+
+    User:
+      type: object
+      required: [id, email, role]
+      properties:
+        id:
+          type: string
+          example: 507f1f77bcf86cd799439011
+        email:
+          type: string
+          format: email
+          example: admin@demo.com
+        name:
+          type: string
+          example: Demo Admin
+        role:
+          type: string
+          enum: [admin, operator]
+          example: admin
+
+    UserReply:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: '#/components/schemas/User'
+
+    ErrorReply:
+      type: object
+      required: [message, code]
+      properties:
+        message:
+          type: string
+          example: Invalid email or password
+        code:
+          type: integer
+          example: 401

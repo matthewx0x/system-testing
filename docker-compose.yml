@@ -1,0 +1,58 @@
+services:
+  mongo:
+    image: mongo:7
+    container_name: demo-mongo
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo-data:/data/db
+      - ./scripts/seed-users.js:/docker-entrypoint-initdb.d/seed-users.js:ro
+      - ./scripts/seed-users.js:/scripts/seed-users.js:ro
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  user-svc:
+    build: ./user-svc
+    container_name: demo-user-svc
+    ports:
+      - "9001:9001"
+    environment:
+      MONGO_URI: mongodb://mongo:27017/demo
+      PORT: "9001"
+    depends_on:
+      mongo:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9001/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  gateway:
+    build: ./gateway
+    container_name: demo-gateway
+    ports:
+      - "8080:8080"
+    environment:
+      PORT: "8080"
+      JWT_SECRET: dev-jwt-secret-change-in-production
+      USER_SVC_URL: http://user-svc:9001
+      SESSION_LIFETIME: 8h
+      CORS_ORIGIN: http://localhost:5173
+    depends_on:
+      user-svc:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+volumes:
+  mongo-data:
